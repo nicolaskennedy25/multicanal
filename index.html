@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- CSP: Content Security Policy para prevenir XSS -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+
+  <title>Sistema Multicanal | Notificaciones</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<div class="container">
+
+  <!-- ── HEADER ── -->
+  <header>
+    <div class="logo">
+      <h1>Multi<span>canal</span></h1>
+      <p>Sistema de notificaciones · Circuit Breaker + Retry + Fallback</p>
+    </div>
+    <!-- Estado de Circuit Breakers (llenado por JS) -->
+    <div class="cb-panel" id="cbPanel">Cargando estado...</div>
+  </header>
+
+  <!-- ── ESTADÍSTICAS ── -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-val" id="stat-total" style="color:var(--accent)">0</div>
+      <div class="stat-lbl">Total enviados</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stat-ok" style="color:var(--success)">0</div>
+      <div class="stat-lbl">Exitosos</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stat-fallback" style="color:var(--warn)">0</div>
+      <div class="stat-lbl">Con Fallback</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stat-fail" style="color:var(--accent2)">0</div>
+      <div class="stat-lbl">Fallidos</div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+
+    <!-- ── FORMULARIO DE ENVÍO ── -->
+    <div class="card">
+      <div class="card-title"><span class="icon">✉</span>Enviar Notificación</div>
+
+      <div class="field">
+        <label class="lbl" for="usuario">Destinatario</label>
+        <select id="usuario">
+          <option value="1">Ana García · ana@ejemplo.com</option>
+          <option value="2">Luis Torres · luis@ejemplo.com</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="lbl" for="asunto">Asunto</label>
+        <input type="text" id="asunto" placeholder="Asunto del mensaje" maxlength="255">
+      </div>
+
+      <div class="field">
+        <label class="lbl" for="mensaje">Mensaje</label>
+        <textarea id="mensaje" rows="4" placeholder="Contenido del mensaje..."></textarea>
+      </div>
+
+      <div class="field">
+        <label class="lbl">Canales (en orden de prioridad)</label>
+        <div class="channels">
+          <!-- Los checkboxes usan name="canal" para que app.js los recoja -->
+          <label class="ch" id="tog-email">
+            <input type="checkbox" name="canal" value="email" checked>
+            📧 Email
+          </label>
+          <label class="ch" id="tog-sms">
+            <input type="checkbox" name="canal" value="sms">
+            💬 SMS
+          </label>
+          <label class="ch" id="tog-push">
+            <input type="checkbox" name="canal" value="push">
+            🔔 Push
+          </label>
+        </div>
+
+        <!-- Orden de prioridad / fallback (llenado por JS) -->
+        <div class="priority-lbl">Orden de fallback:</div>
+        <div class="priority-list" id="priorityList"></div>
+      </div>
+
+      <!-- Botón con estado de carga -->
+      <button class="btn-send" id="btnSend">
+        <span class="lbl">Enviar Notificación</span>
+        <span class="spinner"></span>
+      </button>
+
+      <!-- Panel de resultado (mostrado por JS tras el envío) -->
+      <div class="result" id="resultado"></div>
+    </div>
+
+    <!-- ── SIMULADOR + LOG ── -->
+    <div class="card" style="display:flex;flex-direction:column;gap:20px;">
+
+      <div>
+        <div class="card-title"><span class="icon">⚡</span>Simular Fallos</div>
+        <p style="font-size:.75rem;color:var(--muted);line-height:1.6;margin-bottom:12px;">
+          Fuerza la apertura del Circuit Breaker de un canal para ver
+          el Fallback automático al siguiente disponible.
+        </p>
+
+        <!-- Botones para forzar fallo por canal -->
+        <div class="sim-btns">
+          <button class="btn-sim btn-sim-fail" onclick="simFail('email')">✕ Forzar fallo Email</button>
+          <button class="btn-sim btn-sim-fail" onclick="simFail('sms')">✕ Forzar fallo SMS</button>
+          <button class="btn-sim btn-sim-fail" onclick="simFail('push')">✕ Forzar fallo Push</button>
+        </div>
+        <div class="sim-btns" style="margin-top:8px">
+          <button class="btn-sim btn-sim-reset" onclick="resetCircuits()">↺ Restablecer todos los circuitos</button>
+        </div>
+      </div>
+
+      <div style="flex:1">
+        <div class="card-title"><span class="icon">📋</span>Log del Sistema</div>
+        <div class="log" id="logArea">
+          <div class="log-line"><span class="log-empty">— Sistema listo. Esperando envíos —</span></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── HISTORIAL ── -->
+    <div class="card full">
+      <div class="card-title"><span class="icon">🗂</span>Historial de Notificaciones</div>
+      <div class="history-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hora</th>
+              <th>Usuario</th>
+              <th>Canal</th>
+              <th>Asunto</th>
+              <th>Intentos</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="historialBody">
+            <tr>
+              <td colspan="6" style="color:var(--muted);text-align:center;padding:24px;font-size:.75rem;">
+                Sin registros aún
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /main-grid -->
+</div><!-- /container -->
+
+<script src="assets/app.js"></script>
+
+<script>
+// ── Simulador de fallos (llama a API de simulación) ──
+// Estas funciones se usan desde los botones del HTML
+
+async function simFail(canal) {
+  try {
+    await fetch('api/sim.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accion: 'fail', canal }),
+    });
+    loadCircuitStatus();
+  } catch(e) { console.error(e); }
+}
+
+async function resetCircuits() {
+  try {
+    await fetch('api/sim.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accion: 'reset' }),
+    });
+    loadCircuitStatus();
+  } catch(e) { console.error(e); }
+}
+</script>
+</body>
+</html>
